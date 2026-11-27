@@ -8,6 +8,8 @@ def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 8000")
+    conn.execute("PRAGMA journal_mode = WAL")
     return conn
 
 
@@ -87,5 +89,56 @@ def init_schema(conn: sqlite3.Connection) -> None:
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS envelopes (
+          id INTEGER PRIMARY KEY,
+          order_id INTEGER NOT NULL UNIQUE,
+          pod_id INTEGER NOT NULL,
+          action TEXT NOT NULL,
+          phase TEXT NOT NULL,
+          snapshot TEXT NOT NULL,
+          token TEXT NOT NULL UNIQUE,
+          quota_cpu REAL NOT NULL DEFAULT 0,
+          quota_mem INTEGER NOT NULL DEFAULT 0,
+          persisted_ms INTEGER,
+          created_ms INTEGER NOT NULL,
+          updated_ms INTEGER NOT NULL,
+          FOREIGN KEY(order_id) REFERENCES start_orders(id),
+          FOREIGN KEY(pod_id) REFERENCES pods(id)
+        );
+        CREATE TABLE IF NOT EXISTS pod_locks (
+          pod_id INTEGER PRIMARY KEY,
+          holder TEXT NOT NULL,
+          envelope_id INTEGER NOT NULL,
+          acquired_ms INTEGER NOT NULL,
+          expires_ms INTEGER NOT NULL,
+          dirty INTEGER NOT NULL DEFAULT 0,
+          FOREIGN KEY(envelope_id) REFERENCES envelopes(id)
+        );
+        CREATE TABLE IF NOT EXISTS yield_gates (
+          id INTEGER PRIMARY KEY,
+          pod_id INTEGER NOT NULL,
+          bucket_id INTEGER NOT NULL,
+          waiter_order_id INTEGER NOT NULL,
+          blocker_order_id INTEGER NOT NULL,
+          state TEXT NOT NULL,
+          created_ms INTEGER NOT NULL,
+          resolved_ms INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS contention_buckets (
+          id INTEGER PRIMARY KEY,
+          pod_id INTEGER NOT NULL,
+          start_order_id INTEGER NOT NULL,
+          stop_order_id INTEGER NOT NULL,
+          arm TEXT NOT NULL,
+          verdict TEXT,
+          reason TEXT,
+          pre_snapshot TEXT NOT NULL,
+          final_state TEXT,
+          state TEXT NOT NULL,
+          replay_log TEXT NOT NULL DEFAULT '[]',
+          created_ms INTEGER NOT NULL,
+          closed_ms INTEGER
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_bucket_open ON contention_buckets(pod_id) WHERE state='在途';
         """
     )

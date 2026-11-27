@@ -1,7 +1,9 @@
 from __future__ import annotations
+import json
 from fastapi import APIRouter
 from app.db import db
 from app.services.common import rows
+from app.services.startstop import replay_bucket, verify_contention
 
 router = APIRouter(tags=["对读屏"])
 
@@ -26,4 +28,21 @@ def align_view():
         )
         quota = dict(conn.execute("SELECT * FROM quotas WHERE id=1").fetchone())
         policy = dict(conn.execute("SELECT * FROM restart_policy WHERE id=1").fetchone())
-        return {"舱体投影": pods, "配额": quota, "重启策": policy}
+        # 争用桶：启停对砸结局随桶可重放，并与信封、舱体锁互证
+        buckets = []
+        for b in conn.execute(
+            "SELECT * FROM contention_buckets ORDER BY id DESC LIMIT 20"
+        ).fetchall():
+            bucket = dict(b)
+            log = json.loads(bucket["replay_log"])
+            replay = replay_bucket(log)
+            checks = verify_contention(conn, bucket["id"])
+            bucket["replay_log"] = log
+            bucket["重放"] = replay
+            bucket["重放一致"] = all(
+                c["通过"] for c in checks if c["名称"] in ("臂唯一", "重放证")
+            )
+            bucket["互证"] = checks
+            bucket["互证通过"] = all(c["通过"] for c in checks)
+            buckets.append(bucket)
+        return {"舱体投影": pods, "配额": quota, "重启策": policy, "争用桶": buckets}

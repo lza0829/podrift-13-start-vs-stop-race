@@ -11,7 +11,7 @@ export default function Orders() {
     <>
       <div className="hero">
         <h1>启停单</h1>
-        <p>对选定舱体开启动或停止。镜像未就绪或配额不足时整笔失败。</p>
+        <p>对选定舱体开启动或停止。镜像未就绪或配额不足时整笔失败；同舱启停对砸由让路闸与停止抢先两臂裁决，同成或整笔退回争用前快照。</p>
       </div>
       <div className="panel">
         <div className="row-actions">
@@ -35,7 +35,7 @@ export default function Orders() {
                 <td>{o.id}</td>
                 <td>{o.pod_id}</td>
                 <td>{o.action}</td>
-                <td><span className={`tag ${o.status === "已完成" ? "ok" : o.status === "失败" ? "bad" : "warn"}`}>{o.status}</span></td>
+                <td><span className={`tag ${o.status === "已完成" ? "ok" : o.status === "失败" || o.status === "已回滚" ? "bad" : "warn"}`}>{o.status}</span></td>
                 <td>{o.note}</td>
                 <td>{o.created_at}</td>
               </tr>
